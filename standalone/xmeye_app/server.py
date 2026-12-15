@@ -453,7 +453,11 @@ class Connection:
             }
         if name == "test":
             return await app.test(
-                str(msg["host"]).strip(), int(msg["port"]), str(msg["username"]), msg.get("password")
+                str(msg["host"]).strip(),
+                int(msg["port"]),
+                int(msg.get("rtsp_port", 554)),
+                str(msg["username"]),
+                msg.get("password"),
             )
         if name == "save":
             return await self._save(msg)

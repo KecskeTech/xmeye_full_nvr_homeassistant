@@ -40,6 +40,22 @@ def background(coro: Coroutine[Any, Any, Any], name: str) -> asyncio.Task:
     return task
 
 
+async def rtsp_reachable(host: str, port: int, timeout: float = 5) -> bool:
+    """Does an RTSP server answer there? (OPTIONS needs no login.)"""
+    writer = None
+    try:
+        async with asyncio.timeout(timeout):
+            reader, writer = await asyncio.open_connection(host, port)
+            writer.write(f"OPTIONS rtsp://{host}:{port}/ RTSP/1.0\r\nCSeq: 1\r\n\r\n".encode())
+            await writer.drain()
+            return await reader.readexactly(5) == b"RTSP/"
+    except (OSError, TimeoutError, asyncio.IncompleteReadError):
+        return False
+    finally:
+        if writer:
+            writer.close()
+
+
 class Store(Protocol):
     """What is used of Home Assistant's Store (the standalone app has its own)."""
 

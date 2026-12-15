@@ -17,7 +17,7 @@ from xmeye_core.homekit import HomeKitManager
 from xmeye_core.nvr import XMeyeData, nvr_channels, serial_of, visible_channels
 from xmeye_core.playback import PlaybackManager
 from xmeye_core.thumbnails import ThumbnailCache
-from xmeye_core.util import background
+from xmeye_core.util import background, rtsp_reachable
 
 from . import binaries
 from .live import LiveServer
@@ -195,6 +195,8 @@ class App:
         s = self.settings
         if "host" in change:
             s.host, s.port = change["host"], change["port"]
+        if "rtsp_port" in change:
+            s.rtsp_port = change["rtsp_port"]
         if "password" in change:
             await asyncio.to_thread(self.config.set_password, change["password"])
         await asyncio.to_thread(self.config.save)
@@ -205,8 +207,10 @@ class App:
 
         background(later(), "xmeye reconnect")
 
-    async def test(self, host: str, port: int, username: str, password: str | None) -> dict[str, Any]:
-        """Log in with these details; the NVR's model and channels."""
+    async def test(
+        self, host: str, port: int, rtsp_port: int, username: str, password: str | None
+    ) -> dict[str, Any]:
+        """Log in with these details; the NVR's model and channels, and whether RTSP answers."""
         if password is None:
             password = await asyncio.to_thread(self.config.password)
         client = DVRIPClient(host, port, username, password)
@@ -217,6 +221,7 @@ class App:
         finally:
             await client.close()
         return {
+            "rtsp": await rtsp_reachable(host, rtsp_port),
             "model": str(info.get("HardWare") or "NVR"),
             "channels": [
                 {"channel": ch + 1, "title": title}

@@ -16,7 +16,7 @@ from homeassistant.util import dt as dt_util
 
 from . import loaded_entries
 from .commands import COMMANDS, APIError, Command, Services, thumbnail
-from .const import DOMAIN
+from .const import CONF_RTSP_PORT, DOMAIN
 from .playback import export_response, hls_response
 
 
@@ -41,6 +41,8 @@ def services(hass: HomeAssistant) -> Services:
         data = dict(entry.data)
         if "host" in change:
             data[CONF_HOST], data[CONF_PORT] = change["host"], change["port"]
+        if "rtsp_port" in change:
+            data[CONF_RTSP_PORT] = change["rtsp_port"]
         if "password" in change:
             data[CONF_PASSWORD] = change["password"]
         hass.config_entries.async_update_entry(entry, data=data)

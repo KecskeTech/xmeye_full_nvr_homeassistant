@@ -103,6 +103,8 @@ h2 { font-size:20px; font-weight:400; margin:14px 16px 8px; flex:none; }
 .bar .icon { width:36px; height:36px; }
 .msg { position:absolute; inset:0; display:grid; place-items:center; color:#aaa; font-size:14px;
   pointer-events:none; }
+.msg span { max-width:440px; padding:0 16px; text-align:center; }
+.tile .msg { font-size:12px; text-shadow:0 1px 4px #000; padding-top:24px; }
 .tl { flex:none; background:#16181b; border-radius:12px; padding:8px 12px 10px; user-select:none; }
 .tlhead { display:flex; align-items:center; gap:6px; font-size:13px; color:#bbb; margin-bottom:6px; }
 .tlhead .date { min-width:118px; text-align:center; color:#e8e8ea; }
@@ -277,6 +279,9 @@ const LOCAL = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[f[c
 
 const WEBRTC_TIMEOUT = 8000;
 const POSTER_DELAY = 1500;
+// ms without a picture: ask whether the NVR's RTSP server answers; then say so in any case
+const NO_PICTURE_CHECK = 8000;
+const NO_PICTURE = 20000;
 // ms after connecting (and between) to ask for a key frame when there is no picture
 const KEYFRAME_WAITS = [40, 1000, 2000];
 const WARM_DELAY = 500;
@@ -547,6 +552,7 @@ class XMeyePanel extends HTMLElement {
     this.tl = { start: 0, span: DAY };
     this.live = new Map(); // "main" -> the single camera's LiveStream
     this.subs = new Map(); // sub stream entity -> LiveStream (grid, preview)
+    this.liveChecks = new Map(); // NVR -> {time, promise}
     this.thumbs = new Map(); // url -> objectURL
   }
 
@@ -680,6 +686,7 @@ class XMeyePanel extends HTMLElement {
             (c, i) => `<div class="tile" data-i="${i}">
               <img class="poster" alt="">
               <video muted autoplay playsinline></video>
+              <div class="msg"></div>
               <div class="name">${esc(c.name)}<span class="dot off"></span></div>
             </div>`
           )
@@ -699,9 +706,13 @@ class XMeyePanel extends HTMLElement {
       video.addEventListener("playing", () => {
         clearTimeout(posterTimer);
         poster.remove();
+        this.setMessage("", tile);
         tile.querySelector(".dot").classList.remove("off");
       });
-      if (!document.hidden) this.subStream(cam)?.attach(video);
+      if (!document.hidden) {
+        this.subStream(cam)?.attach(video);
+        this.explainNoPicture(cam, [video], (text) => this.setMessage(text, tile));
+      }
     });
     this.renderStrip();
     this.bindKinds(app.querySelector(".camhead"), () => this.refreshEvents());
@@ -1157,9 +1168,39 @@ class XMeyePanel extends HTMLElement {
     if (live) this.cancelClip();
   }
 
-  setMessage(text) {
-    const el = this.shadowRoot.querySelector(".msg");
-    if (el) el.textContent = text || "";
+  setMessage(text, root = this.shadowRoot) {
+    const el = root.querySelector(".msg");
+    if (!el) return;
+    const span = document.createElement("span");
+    span.textContent = text || "";
+    el.replaceChildren(span);
+  }
+
+  /** Does the NVR's RTSP server answer? One question for all of its cameras. */
+  checkLive(entryId) {
+    const last = this.liveChecks.get(entryId);
+    if (last && Date.now() - last.time < NO_PICTURE_CHECK) return last.promise;
+    const promise = this.hass.connection
+      .sendMessagePromise({ type: "xmeye_full_nvr/live_check", entry_id: entryId })
+      .catch(() => null);
+    this.liveChecks.set(entryId, { time: Date.now(), promise });
+    return promise;
+  }
+
+  /** Say why when none of these <video>s gets a picture. */
+  async explainNoPicture(cam, videos, show) {
+    const waiting = () => !document.hidden && videos.every((v) => v.isConnected && v.readyState < 2);
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    await wait(NO_PICTURE_CHECK);
+    if (!waiting()) return;
+    const res = await this.checkLive(cam.entry_id);
+    if (!waiting()) return;
+    if (res && !res.rtsp) {
+      show(`No live video: the NVR's RTSP server does not answer on port ${res.port}. Check that it is on (Settings → Network → RTSP), the port and any firewall.`);
+      return;
+    }
+    await wait(NO_PICTURE - NO_PICTURE_CHECK);
+    if (waiting()) show("No picture from this camera. It may be offline, or this browser cannot play its video.");
   }
 
   startMainLive() {
@@ -1179,6 +1220,7 @@ class XMeyePanel extends HTMLElement {
     live.onError = (err) => this.setMessage(`Live view failed: ${err.message}`);
     live.attach(video);
     this.live.set("main", live);
+    this.explainNoPicture(cam, [video, preview], (text) => this.live.get("main") === live && this.setMessage(text));
     video.addEventListener(
       "playing",
       () => {

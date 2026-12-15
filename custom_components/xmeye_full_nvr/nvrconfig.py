@@ -127,6 +127,15 @@ async def config(svc: Services, msg: dict[str, Any]) -> Any:
     return out
 
 
+def rtsp_port(config: Any) -> int | None:
+    """The port in a NetWork.RTSP config."""
+    try:
+        port = int(config["Server"]["Port"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return port if 0 < port < 65536 else None
+
+
 @command(
     "config_set",
     {vol.Required("entry_id"): str, vol.Required("name"): vol.Match(WRITABLE), vol.Required("value"): object},
@@ -145,6 +154,11 @@ async def config_set(svc: Services, msg: dict[str, Any]) -> Any:
     result = hide_secrets(await _get(data.client, msg["name"]))
     if msg["name"].startswith("NetWork.RemoteDevice"):
         await data.check_channels()
+    if msg["name"] == "NetWork.RTSP" and svc.credentials_changed:
+        port = rtsp_port(result)
+        # a port that was not the NVR's own is forwarded by a router: not ours to change
+        if port and port != data.rtsp_port == rtsp_port(old):
+            await svc.credentials_changed(msg["entry_id"], {"rtsp_port": port})
     return result
 
 

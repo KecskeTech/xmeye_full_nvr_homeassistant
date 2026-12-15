@@ -689,7 +689,7 @@ export class NvrSettings {
     };
     simple("NetWork.NetDNS", "DNS", [F("Address", "Primary DNS", "ip"), F("SpareAddress", "Secondary DNS", "ip")]);
     simple("NetWork.RTSP", "RTSP", [F("IsServer", "RTSP server on", "bool"), F("Server.Port", "RTSP port", "int", { min: 1, max: 65535 })],
-      "Live video in this app and Home Assistant uses RTSP. After changing the port, change it in the app's or the integration's settings too.");
+      "Live video in this app and Home Assistant needs the RTSP server. They follow when you change the port here.");
     simple("NetWork.NetNTP", "Time server (NTP)", [
       F("Enable", "Set the clock from a time server", "bool"),
       F("Server.Name", "Server", "text", { hint: "e.g. pool.ntp.org" }),

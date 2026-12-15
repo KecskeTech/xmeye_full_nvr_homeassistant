@@ -21,6 +21,7 @@ from .homekit import HomeKitManager
 from .nvr import XMeyeData, as_dict
 from .playback import FAST_SPEED, PLAYLIST, PlaybackManager
 from .thumbnails import ThumbnailCache
+from .util import rtsp_reachable
 
 TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 RECORD_MASKS = {"always": "0x00000007", "motion": "0x00000006"}
@@ -44,7 +45,7 @@ class Services:
     # URL prefix of the downloads
     download_url: str = "/api/xmeye_full_nvr/download"
     now: Callable[[], datetime] = field(default=datetime.now)
-    # the NVR's address or our user's password changed: {"host", "port"} / {"password"}
+    # the NVR's address or our user's password changed: {"host", "port"} / {"rtsp_port"} / {"password"}
     credentials_changed: Callable[[str, dict[str, Any]], Awaitable[None]] | None = None
 
 
@@ -113,6 +114,13 @@ async def keyframe(svc: Services, msg: dict[str, Any]) -> Any:
         await data.request_keyframe(_channel(data, msg["channel"]), msg["sub"])
     except (DVRIPError, OSError) as err:
         raise APIError(str(err)) from err
+
+
+@command("live_check", {vol.Required("entry_id"): str})
+async def live_check(svc: Services, msg: dict[str, Any]) -> Any:
+    """Why there is no live video: does the NVR's RTSP server answer?"""
+    data = _nvr(svc, msg["entry_id"])
+    return {"rtsp": await rtsp_reachable(data.host, data.rtsp_port), "port": data.rtsp_port}
 
 
 @command("day", {vol.Required("entry_id"): str, vol.Required("channel"): int, vol.Optional("date"): str})

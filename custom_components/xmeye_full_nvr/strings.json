@@ -12,6 +12,24 @@
           "password": "Password"
         }
       },
+      "reconfigure": {
+        "title": "NVR connection",
+        "description": "Address, ports and login of the NVR. Leave the password empty to keep the current one.",
+        "data": {
+          "host": "Host",
+          "port": "DVRIP port",
+          "rtsp_port": "RTSP port",
+          "username": "Username",
+          "password": "Password"
+        }
+      },
+      "rtsp": {
+        "title": "No live video",
+        "description": "The NVR works, but its RTSP server does not answer at {host}:{port}. Recordings and settings work without it, live video does not.\n\nCheck the RTSP port and any firewall between Home Assistant and the NVR. If RTSP is turned off on the NVR, submit the same port to continue, then turn it on in the XMeye Full NVR panel: Settings → Network → RTSP.",
+        "data": {
+          "rtsp_port": "RTSP port"
+        }
+      },
       "reauth_confirm": {
         "title": "Re-enter NVR password",
         "data": {
@@ -25,7 +43,9 @@
     },
     "abort": {
       "already_configured": "This NVR is already configured.",
-      "reauth_successful": "Re-authentication was successful."
+      "reauth_successful": "Re-authentication was successful.",
+      "reconfigure_successful": "The NVR connection was updated.",
+      "unique_id_mismatch": "This is a different NVR. Add it as a new one instead."
     }
   },
   "options": {

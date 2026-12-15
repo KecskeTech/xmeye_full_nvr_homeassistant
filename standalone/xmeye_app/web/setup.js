@@ -90,12 +90,17 @@ function nvrDetails(withPassword) {
   return out;
 }
 
+/** The NVR answered, but live video needs its RTSP server too. */
+function rtspWarning(d) {
+  return ` No live video: the NVR's RTSP server does not answer on port ${d.rtsp_port}. Check the RTSP port, or turn RTSP on in the app's Settings → Network.`;
+}
+
 $("#test").onclick = async () => {
   say("#nvr-msg", "Connecting…");
   try {
     const d = nvrDetails(true);
     const res = await call({ type: "app/test", ...d, password: d.password });
-    say("#nvr-msg", `OK: ${res.model}, ${res.channels.length} cameras`, "ok");
+    say("#nvr-msg", `OK: ${res.model}, ${res.channels.length} cameras.${res.rtsp ? "" : rtspWarning(d)}`, res.rtsp ? "ok" : "err");
     showCameras(res.channels);
   } catch (err) {
     say("#nvr-msg", err.message, "err");
@@ -118,7 +123,7 @@ $("#nvr").onsubmit = async (ev) => {
       await new Promise((r) => setTimeout(r, 1000));
     }
     fillForms();
-    if (status.connected) say("#nvr-msg", "Connected.", "ok");
+    if (status.connected) say("#nvr-msg", `Connected.${res.rtsp ? "" : rtspWarning(d)}`, res.rtsp ? "ok" : "err");
   } catch (err) {
     say("#nvr-msg", err.message, "err");
   }

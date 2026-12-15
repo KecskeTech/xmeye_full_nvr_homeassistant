@@ -91,13 +91,20 @@ The panel works on phones too. The event list moves below the player.
    **Manually:** copy `custom_components/xmeye_full_nvr` to `<config>/custom_components/`.
 2. Restart Home Assistant, then **Settings → Devices & services → Add integration → XMeye NVR**.
 3. Enter the NVR's host, the DVRIP port (34567), the RTSP port (554), user and password.
-   The password is stored only in the config entry.
+   The password is stored only in the config entry. If the NVR's RTSP server does not answer,
+   setup says so: recordings work without it, live video does not.
 
 **Upgrading from 0.8 or older:** 0.9 renamed the integration's domain from `xmeye` to
 `xmeye_full_nvr`, so it can be installed next to the other XMeye integration in HACS. Remove the
 NVR in **Settings → Devices & services**, delete the old `<config>/custom_components/xmeye`
 folder, restart, and add the NVR again. Removing it first gives the cameras the same entity IDs
 as before. HomeKit pairings are kept. The panel is now at `/xmeye_full_nvr`.
+
+**Changing the address, ports or login later:** ⋮ → *Reconfigure* on the integration's page.
+
+**Cameras stay black?** Live video needs the NVR's RTSP server (the XMeye app does not use it).
+Check that it is on in the panel's *Settings → Network → RTSP*, that the integration has the same
+port, and that no firewall blocks it. The camera tiles say when RTSP does not answer.
 
 **Options:** which cameras to show, and whether H.265 recordings are transcoded to H.264 for
 playback. Camera names always come from the NVR: rename a camera in the panel's settings
