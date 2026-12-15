@@ -39,7 +39,7 @@ from .const import (
 from .dvrip import DVRIPAuthError, DVRIPClient, DVRIPError
 from .nvr import hidden_channels
 from .nvrconfig import rtsp_port
-from .util import rtsp_reachable
+from .util import rtsp_check, rtsp_url
 
 PASSWORD = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 PORT = vol.All(int, vol.Range(min=1, max=65535))
@@ -136,9 +136,28 @@ class XMeyeConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def _check_rtsp(self) -> ConfigFlowResult:
         """Live video needs the NVR's RTSP server: say so now when it does not answer."""
-        if await rtsp_reachable(self._data[CONF_HOST], self._data[CONF_RTSP_PORT]):
+        state = await self._rtsp_state()
+        if state == "ok":
             return self._finish()
+        if state == "auth":
+            return await self.async_step_rtsp_login()
         return await self.async_step_rtsp()
+
+    async def _rtsp_state(self) -> str:
+        data = self._data
+        return await rtsp_check(
+            rtsp_url(
+                data[CONF_HOST], data[CONF_RTSP_PORT], data[CONF_USERNAME], data[CONF_PASSWORD], 0, True
+            )
+        )
+
+    async def async_step_rtsp_login(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """The RTSP server refuses the login that the NVR itself took."""
+        if user_input is not None:
+            return self._finish()
+        return self.async_show_form(step_id="rtsp_login", data_schema=vol.Schema({}))
 
     async def async_step_rtsp(
         self, user_input: dict[str, Any] | None = None
@@ -148,8 +167,10 @@ class XMeyeConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             port = user_input[CONF_RTSP_PORT]
             self._data = {**self._data, CONF_RTSP_PORT: port}
-            if port == tried or await rtsp_reachable(self._data[CONF_HOST], port):
+            if port == tried:
                 return self._finish()
+            if await self._rtsp_state() != "unreachable":
+                return await self._check_rtsp()
             tried = suggested = port
         else:
             suggested = await _nvr_rtsp_port(self._data) or tried

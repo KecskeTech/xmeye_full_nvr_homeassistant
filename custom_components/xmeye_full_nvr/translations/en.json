@@ -30,6 +30,10 @@
           "rtsp_port": "RTSP port"
         }
       },
+      "rtsp_login": {
+        "title": "No live video",
+        "description": "The NVR accepts the login, but its RTSP server refuses it. Recordings and settings work without it, live video does not.\n\nThe NVR cannot read some special characters in the password or username over RTSP: & # ? % ' \" and spaces. Use a login without them, or submit to continue without live video."
+      },
       "reauth_confirm": {
         "title": "Re-enter NVR password",
         "data": {

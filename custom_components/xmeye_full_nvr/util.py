@@ -12,6 +12,7 @@ import zipfile
 from collections.abc import Coroutine
 from pathlib import Path
 from typing import Any, Protocol
+from urllib.parse import quote, urlsplit
 
 import aiohttp
 
@@ -19,7 +20,7 @@ _TASKS: set[asyncio.Task] = set()
 
 
 # go2rtc logs source URLs; the NVR's RTSP URL carries the password
-SECRETS = re.compile(r"(password=)[^&\s\"]*|(://[^:/@\s]+:)[^@\s]*(@)", re.I)
+SECRETS = re.compile(r"(password=)[^&\s\"]*|(://[^:/@\s]+:)[^/@\s]*(@)", re.I)
 
 
 def redact(text: str) -> str:
@@ -40,20 +41,46 @@ def background(coro: Coroutine[Any, Any, Any], name: str) -> asyncio.Task:
     return task
 
 
-async def rtsp_reachable(host: str, port: int, timeout: float = 5) -> bool:
-    """Does an RTSP server answer there? (OPTIONS needs no login.)"""
+# The NVR compares the login in the URL as it is written: p%40ss is not p@ss to it.
+# Only what would break the URL is encoded (a password with those cannot log in).
+RTSP_SAFE = "!$()*+,/:;=@[]"
+
+
+def rtsp_url(host: str, port: int, username: str, password: str, channel: int, sub: bool) -> str:
+    """Live video of a 0-based channel."""
+    user, password = quote(username, safe=RTSP_SAFE), quote(password, safe=RTSP_SAFE)
+    return (
+        f"rtsp://{host}:{port}/user={user}&password={password}"
+        f"&channel={channel + 1}&stream={1 if sub else 0}.sdp?"
+    )
+
+
+async def rtsp_check(url: str, timeout: float = 5) -> str:
+    """"ok", "unreachable" (no RTSP server there) or "auth" (it refuses the login)."""
+    parts = urlsplit(url)
     writer = None
+    answered = False
     try:
         async with asyncio.timeout(timeout):
-            reader, writer = await asyncio.open_connection(host, port)
-            writer.write(f"OPTIONS rtsp://{host}:{port}/ RTSP/1.0\r\nCSeq: 1\r\n\r\n".encode())
-            await writer.drain()
-            return await reader.readexactly(5) == b"RTSP/"
-    except (OSError, TimeoutError, asyncio.IncompleteReadError):
-        return False
+            reader, writer = await asyncio.open_connection(parts.hostname, parts.port)
+            # OPTIONS needs no login; a camera that is offline may never answer DESCRIBE
+            for seq, (method, target) in enumerate(
+                (("OPTIONS", f"rtsp://{parts.netloc}/"), ("DESCRIBE", url)), 1
+            ):
+                writer.write(f"{method} {target} RTSP/1.0\r\nCSeq: {seq}\r\n\r\n".encode())
+                await writer.drain()
+                head = await reader.readuntil(b"\r\n\r\n")
+                if not head.startswith(b"RTSP/"):
+                    break
+                answered = True
+                if method == "DESCRIBE" and head.split(None, 2)[1] == b"401":
+                    return "auth"
+    except (OSError, TimeoutError, EOFError, asyncio.LimitOverrunError):
+        pass
     finally:
         if writer:
             writer.close()
+    return "ok" if answered else "unreachable"
 
 
 class Store(Protocol):

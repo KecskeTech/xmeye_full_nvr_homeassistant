@@ -21,7 +21,7 @@ from .homekit import HomeKitManager
 from .nvr import XMeyeData, as_dict
 from .playback import FAST_SPEED, PLAYLIST, PlaybackManager
 from .thumbnails import ThumbnailCache
-from .util import rtsp_reachable
+from .util import rtsp_check
 
 TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 RECORD_MASKS = {"always": "0x00000007", "motion": "0x00000006"}
@@ -118,9 +118,10 @@ async def keyframe(svc: Services, msg: dict[str, Any]) -> Any:
 
 @command("live_check", {vol.Required("entry_id"): str})
 async def live_check(svc: Services, msg: dict[str, Any]) -> Any:
-    """Why there is no live video: does the NVR's RTSP server answer?"""
+    """Why there is no live video: does the NVR's RTSP server answer and take the login?"""
     data = _nvr(svc, msg["entry_id"])
-    return {"rtsp": await rtsp_reachable(data.host, data.rtsp_port), "port": data.rtsp_port}
+    url = data.rtsp_url(next(iter(data.channels), 0), True)
+    return {"rtsp": await rtsp_check(url), "port": data.rtsp_port}
 
 
 @command("day", {vol.Required("entry_id"): str, vol.Required("channel"): int, vol.Optional("date"): str})

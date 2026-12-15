@@ -44,6 +44,8 @@
 ## Live
 
 RTSP `rtsp://<host>:554/user=<u>&password=<p>&channel=<1-based>&stream=<0 main|1 sub>.sdp?`.
+The NVR compares the login as it is written there: a password with `@` sent as `%40` gets a 401, so only
+characters that would break the URL are encoded (`RTSP_SAFE` in `util.py`).
 That is the camera's `stream_source`; Home Assistant's go2rtc adds it by itself. The integration does not touch
 HA's go2rtc, so WebRTC, HLS, HomeKit and snapshots each open their own RTSP connection. A snapshot is one ffmpeg
 run on the sub stream.

@@ -12,7 +12,6 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
-from urllib.parse import quote
 
 from .const import (
     CACHE_PAST,
@@ -24,6 +23,7 @@ from .const import (
     MOTION_FILE_MAX,
 )
 from .dvrip import DVRIPClient, DVRIPError, Recording
+from .util import rtsp_url
 
 if TYPE_CHECKING:
     from .alarm import AlarmListener
@@ -95,12 +95,7 @@ class XMeyeData:
                 _LOGGER.debug("Channel check failed: %s", err)
 
     def rtsp_url(self, channel: int, sub: bool) -> str:
-        user = quote(self.username, safe="")
-        password = quote(self.password, safe="")
-        return (
-            f"rtsp://{self.host}:{self.rtsp_port}/user={user}&password={password}"
-            f"&channel={channel + 1}&stream={1 if sub else 0}.sdp?"
-        )
+        return rtsp_url(self.host, self.rtsp_port, self.username, self.password, channel, sub)
 
     def stream_name(self, channel: int, sub: bool) -> str:
         """The stream's name in the standalone app's go2rtc."""

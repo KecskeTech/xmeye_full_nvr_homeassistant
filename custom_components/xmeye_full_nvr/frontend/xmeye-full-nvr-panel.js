@@ -1176,7 +1176,7 @@ class XMeyePanel extends HTMLElement {
     el.replaceChildren(span);
   }
 
-  /** Does the NVR's RTSP server answer? One question for all of its cameras. */
+  /** Does the NVR's RTSP server answer and take the login? One question for all of its cameras. */
   checkLive(entryId) {
     const last = this.liveChecks.get(entryId);
     if (last && Date.now() - last.time < NO_PICTURE_CHECK) return last.promise;
@@ -1195,7 +1195,11 @@ class XMeyePanel extends HTMLElement {
     if (!waiting()) return;
     const res = await this.checkLive(cam.entry_id);
     if (!waiting()) return;
-    if (res && !res.rtsp) {
+    if (res?.rtsp === "auth") {
+      show("No live video: the NVR's RTSP server refuses the login. It cannot read & # ? % ' \" or spaces in the password or user name.");
+      return;
+    }
+    if (res?.rtsp === "unreachable") {
       show(`No live video: the NVR's RTSP server does not answer on port ${res.port}. Check that it is on (Settings → Network → RTSP), the port and any firewall.`);
       return;
     }

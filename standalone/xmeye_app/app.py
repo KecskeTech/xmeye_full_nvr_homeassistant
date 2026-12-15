@@ -17,7 +17,7 @@ from xmeye_core.homekit import HomeKitManager
 from xmeye_core.nvr import XMeyeData, nvr_channels, serial_of, visible_channels
 from xmeye_core.playback import PlaybackManager
 from xmeye_core.thumbnails import ThumbnailCache
-from xmeye_core.util import background, rtsp_reachable
+from xmeye_core.util import background, rtsp_check, rtsp_url
 
 from . import binaries
 from .live import LiveServer
@@ -210,7 +210,7 @@ class App:
     async def test(
         self, host: str, port: int, rtsp_port: int, username: str, password: str | None
     ) -> dict[str, Any]:
-        """Log in with these details; the NVR's model and channels, and whether RTSP answers."""
+        """Log in with these details; the NVR's model and channels, and what RTSP says."""
         if password is None:
             password = await asyncio.to_thread(self.config.password)
         client = DVRIPClient(host, port, username, password)
@@ -221,7 +221,7 @@ class App:
         finally:
             await client.close()
         return {
-            "rtsp": await rtsp_reachable(host, rtsp_port),
+            "rtsp": await rtsp_check(rtsp_url(host, rtsp_port, username, password, 0, True)),
             "model": str(info.get("HardWare") or "NVR"),
             "channels": [
                 {"channel": ch + 1, "title": title}
