@@ -1,7 +1,8 @@
 """Event thumbnails: the first I-frame a few seconds into a recording.
 
-Each thumbnail costs a short download from the NVR, so they are made on
-demand, two at a time, and kept in memory.
+Each thumbnail costs a short download from the NVR, so they are made two at a
+time and kept in memory: the newest events' soon after they happen
+(`keep_warm`), older ones when the panel shows them.
 """
 
 from __future__ import annotations
@@ -13,7 +14,15 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from .const import THUMB_CACHE, THUMB_OFFSET, THUMB_WIDTH
+from .const import (
+    THUMB_CACHE,
+    THUMB_OFFSET,
+    THUMB_RETRY,
+    THUMB_SETTLE,
+    THUMB_WARM,
+    THUMB_WARM_EVERY,
+    THUMB_WIDTH,
+)
 from .dvrip import CODEC_H265, FRAME_I, DVRIPError, Frame, FrameParser
 
 if TYPE_CHECKING:
@@ -49,10 +58,41 @@ class ThumbnailCache:
         finally:
             del self._pending[key]
             future.set_result(image)
+        if image is None and data.now() - begin < THUMB_RETRY:
+            return None
         self._cache[key] = image
         while len(self._cache) > THUMB_CACHE:
             self._cache.popitem(last=False)
         return image
+
+    async def keep_warm(self, data: XMeyeData) -> None:
+        """Make the newest events' thumbnails ahead of time, one at a time."""
+        seen = None
+        while True:
+            await asyncio.sleep(THUMB_WARM_EVERY)
+            newest = data.alarms.events[-1] if data.alarms.events else None
+            if newest == seen:
+                continue
+            try:
+                if await self._warm(data):
+                    seen = newest
+            except (DVRIPError, OSError) as err:
+                _LOGGER.debug("Thumbnails ahead of time failed: %s", err)
+
+    async def _warm(self, data: XMeyeData) -> bool:
+        """False when some have to be tried again."""
+        now = data.now()
+        events = [e for ch in data.channels for e in await data.events(ch, now.date())]
+        events.sort(key=lambda e: e.begin, reverse=True)
+        done = True
+        for event in events[:THUMB_WARM]:
+            if now - event.end < THUMB_SETTLE:
+                done = False
+            elif (data.entry_id, event.channel, event.begin) not in self._cache:
+                image = await self.get(data, event.channel, event.begin)
+                if image is None and now - event.begin < THUMB_RETRY:
+                    done = False
+        return done
 
     async def _make(self, data: XMeyeData, channel: int, begin: datetime) -> bytes | None:
         start = begin + timedelta(seconds=THUMB_OFFSET)

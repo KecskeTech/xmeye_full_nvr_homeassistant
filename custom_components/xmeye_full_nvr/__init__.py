@@ -147,6 +147,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: XMeyeConfigEntry) -> boo
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     entry.async_create_background_task(hass, data.watch_channels(), "xmeye channel check")
+    entry.async_create_background_task(
+        hass, hass.data[DOMAIN]["thumbs"].keep_warm(data), "xmeye thumbnails"
+    )
     return True
 
 

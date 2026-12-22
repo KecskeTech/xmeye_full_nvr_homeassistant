@@ -17,16 +17,19 @@ One integration for a Xiongmai / XMeye NVR:
 * **NVR settings** in the panel: recording mode per camera (always / motion only / off),
   motion detection and sensitivity, disk usage and how many days the disk holds.
 * **Recordings stay on the NVR.** Nothing is recorded into Home Assistant. A sidebar
-  panel shows them on a timeline with motion events and thumbnails, plays them on demand
-  and downloads them as MP4.
+  panel shows them on a timeline with people, vehicles and motion, plays them on demand
+  and saves events and clips as MP4.
+* **One panel for computer and phone,** light or dark like your Home Assistant theme.
 
-![Live grid with the newest motion events](docs/screenshots/grid.jpg)
+![Live view of all cameras with the newest people and vehicles](docs/screenshots/grid.jpg)
 
-| Playback with timeline and events | NVR and HomeKit settings |
+| One camera: playback, timeline and events | Events of a day (light theme) |
 | --- | --- |
-| ![Single camera playing a recording](docs/screenshots/single.jpg) | ![Settings](docs/screenshots/settings.jpg) |
+| ![One camera playing a recording](docs/screenshots/single.jpg) | ![Events by hour with filters](docs/screenshots/events.jpg) |
+| **Settings of the cameras and the NVR** | **On a phone** |
+| ![Settings](docs/screenshots/settings.jpg) | <img src="docs/screenshots/phone-live.jpg" width="32%" alt="Live view on a phone"> <img src="docs/screenshots/phone-camera.jpg" width="32%" alt="One camera on a phone"> <img src="docs/screenshots/phone-events.jpg" width="32%" alt="Events on a phone"> |
 
-<sub>Camera images are blurred for privacy.</sub>
+<sub>The camera pictures are drawings.</sub>
 
 **No Home Assistant?** The same panel also runs as a [standalone app](#standalone-app-without-home-assistant)
 for Windows, macOS and Linux.
@@ -37,52 +40,57 @@ firmware V4.03.R11, with H.264 and H.265 cameras, on Home Assistant OS 2026.10.
 
 ## The panel (sidebar → XMeye Full NVR)
 
-**Grid:** the newest motion events of all cameras along the top (thumbnail and time),
-and a live tile for every camera below (sub stream, muted). Choose the layout next to
-*Cameras*: **All** (every camera fits on the screen, also on a phone), **1** or **2**
-columns (scrolling). Click a tile or an event to open that camera.
+**Live:** every camera at once (sub stream, muted). Choose the layout at the top right: all
+cameras on the screen, **one** or **two** columns. A camera where the NVR sees a person or a
+vehicle right now has an orange frame; one that stops sending says since when, and is connected
+again by itself. Below are the newest people and vehicles. Click a camera or an event to open it.
 
-**Single camera:**
+**Events:** everything the NVR detected on a day, by hour. Pick the day and the camera, and show
+only people, vehicles or motion. Events of a camera that follow each other closely are one card.
 
-* Big player: live main stream (WebRTC, sound on demand) or a recording.
-* Timeline of the selected day: continuous recording in grey, motion in blue. Click to
-  play from that moment. Scroll to zoom, drag to pan, or use the + / − buttons.
-  Playback goes on into the next file.
-* Playback speed 1×, 2×, 4×, 6×, 12×, 24×.
-* **Events** tab (motion, with thumbnails) and **Recordings** tab (everything, per hour).
-  A day picker covers every day the NVR has footage for. The **Live** button returns to the
-  live view.
-* **Download** an event, a recording block or the recording that is playing as an MP4
-  (the download button on each list item and in the player bar). The video is copied as the
-  NVR recorded it, so H.265 cameras give H.265 files (VLC, QuickTime and Windows play them).
-* **Record a clip** while a recording plays: press the red record button, let it play (or skip
-  ahead), press it again, and that stretch downloads as an MP4. It shows red on the timeline
-  meanwhile. The NVR sends footage at about 1 MB/s, so long clips of busy cameras take a while.
-* Camera chips, previous / next camera, mute and fullscreen.
+**One camera:**
+
+* Big player: live main stream (WebRTC, sound on demand) or a recording. **Go to live** returns.
+* Timeline of the day: recordings in grey; people, vehicles and motion each in their own colour.
+  Click or drag to play from that moment, scroll to zoom. On a phone the timeline moves under your
+  finger, and two fingers zoom. Playback goes on into the next file. The arrows next to the day
+  reach every day the NVR has footage for.
+* Back and forward 10 seconds, previous and next event, speed 1×, 2×, 4×, 6×, 12×, 24×.
+* The day's events with thumbnails, each with a button that saves it as an MP4. The video is
+  copied as the NVR recorded it, so H.265 cameras give H.265 files (VLC, QuickTime and Windows
+  play them).
+* **Save a clip:** press the scissors, drag the yellow handles on the timeline to the stretch you
+  want, and save it as an MP4. The NVR sends footage at about 1 MB/s, so long clips of busy cameras
+  take a while.
+* The other cameras below the timeline, one click away.
+* Keys: space plays and pauses, ← and → jump 10 seconds, **L** live, **M** sound, **F** full
+  screen, **C** clip.
+
+The panel is light or dark like your Home Assistant theme.
 
 **Settings** (admins): the NVR's own configuration, so the XMeye and VMS apps are not needed:
 
-* **Overview:** disk, retention and bitrate per camera, quick recording and motion switches, HomeKit.
-* **Cameras:** name on the NVR, the IP camera's address and login, overlay (name and time in the
-  video), image (day/night, flip, mirror, backlight) and volume.
-* **Recording:** mode, weekly schedule (regular / motion / alarm periods), pre-record, file length;
-  copy one camera's setup to all.
-* **Detection:** motion, the camera's own alarms, faces, vehicles, covered camera and video loss, each
-  with what happens (record, push to the XMeye app, e-mail, snapshot, beep).
-* **Storage:** disks (with formatting), overwrite or stop when full, deleting old recordings, disk alarms.
+* **A page per camera:** recording (always, on motion, off or a weekly schedule; copy it to all
+  cameras), what is detected and what happens then (record, push to the XMeye app, e-mail, snapshot,
+  beep), Apple Home, picture (day/night, flip, mirror, backlight), name and time in the video,
+  volume, and the camera's name, address and login.
+* **Storage:** how many days the disk holds, what each camera uses, erasing, overwrite or stop when full, deleting old recordings, disk alarms.
 * **Network:** address, DHCP and ports (the app and Home Assistant follow the NVR to its new address),
-  DNS, RTSP, NTP, UPnP, XMeye cloud, push and e-mail.
-* **System:** device name, clock (set it from this computer), time zone and summer time, automatic
+  DNS, RTSP, UPnP, XMeye cloud, push and e-mail.
+* **Time and system:** device name, clock (set it from this computer or a time server), time zone and summer time, automatic
   restart, NVR screen language and video standard, firmware updates, restart.
 * **Users:** add and delete users, rights, passwords. Changing the password of the user the
   integration logs in with updates the integration too.
 * **Advanced:** any setting as the NVR stores it, as JSON.
 
+Switches and lists save as soon as you change them. Connections, addresses and e-mail have an
+**Apply** button.
+
 Stored passwords (cameras, e-mail, NTP) never reach the browser; they show as `••••••••` and stay as
 they are unless you type a new one. Formatting, network changes, restarts and deleting users ask
 first.
 
-The panel works on phones too. The event list moves below the player.
+The panel works on phones too: the sections are at the bottom, and the event list is below the player.
 
 ## Install
 
@@ -103,12 +111,12 @@ as before. HomeKit pairings are kept. The panel is now at `/xmeye_full_nvr`.
 **Changing the address, ports or login later:** ⋮ → *Reconfigure* on the integration's page.
 
 **Cameras stay black?** Live video needs the NVR's RTSP server (the XMeye app does not use it).
-Check that it is on in the panel's *Settings → Network → RTSP*, that the integration has the same
+Check that it is on in the panel's *Settings → Network → Live video*, that the integration has the same
 port, and that no firewall blocks it. The camera tiles say when RTSP does not answer.
 
 **Options:** which cameras to show, and whether H.265 recordings are transcoded to H.264 for
 playback. Camera names always come from the NVR: rename a camera in the panel's settings
-(*Cameras* tab) and Home Assistant, the panel and HomeKit follow. The integration checks the NVR
+(its page, *Connection*) and Home Assistant, the panel and HomeKit follow. The integration checks the NVR
 every 2 minutes and reloads by itself when a camera is added, removed or renamed. (Before 0.7 the
 options held a name per camera; channels whose name was empty stay hidden until you tick them.)
 
@@ -188,14 +196,14 @@ connects, and for H.265 cameras ffmpeg waits for the camera's next key frame bef
 convert anything. Cameras with a "smart" H.265+ codec send key frames irregularly (up to
 6 s apart), so opening one can take 10–20 s. Two things help:
 
-* **Fast start** (per camera in Settings) keeps the stream running, so Apple Home only waits
+* **Open faster** (per camera in Settings) keeps the stream running, so Apple Home only waits
   for the next key frame (every 2 s after conversion). For an H.265 camera this means
   converting all the time: about 30 % CPU on the test box (x86) for one 2560×1440 camera.
   For H.264 cameras it only keeps the connection to the NVR open.
 * In the camera's own settings, a short key-frame interval (1–2 s) and no smart codec
   (H.265+ / "smart encoding") make every viewer start faster, including the panel.
 
-1. Panel → **Settings** → turn **HomeKit** on for a camera.
+1. Panel → **Settings** → a camera → turn **Show in Apple Home** on.
 2. Apple Home → **Add Accessory → More options**, pick the camera and enter the code
    shown in the panel.
 
@@ -246,7 +254,7 @@ only key frames on a compressed time line. Downloads from the NVR run at about
 does 24×, a 5 Mbit/s camera about 1.5×.
 
 Thumbnails are the first I-frame two seconds into an event (one short download each).
-They are kept in memory.
+They are kept in memory, and the newest events' are made before anyone opens the panel.
 
 Motion events come from the NVR's live alarm stream and are stored in Home Assistant (times
 only, 14 days). For the time before that, short motion-tagged files are used. Long `[M]`

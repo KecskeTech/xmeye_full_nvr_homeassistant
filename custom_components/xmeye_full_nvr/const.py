@@ -46,5 +46,11 @@ FILE_TAIL = timedelta(seconds=10)
 THUMB_CACHE = 800
 THUMB_WIDTH = 480
 THUMB_OFFSET = 2  # s into the event, the first frames are pre-record
+# the newest events' thumbnails are made before anyone opens the panel
+THUMB_WARM = 60  # events
+THUMB_WARM_EVERY = 60  # s, and only after new alarms
+THUMB_SETTLE = timedelta(seconds=30)  # after an event, until its file can be read
+# no picture for an event this new: its file may only come later, so try again
+THUMB_RETRY = timedelta(minutes=10)
 
 PANEL_URL = f"/{DOMAIN}_static"

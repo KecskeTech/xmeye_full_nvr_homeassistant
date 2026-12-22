@@ -148,17 +148,33 @@ async def day(svc: Services, msg: dict[str, Any]) -> Any:
     "events",
     {
         vol.Optional("hours", default=24): vol.All(int, vol.Range(min=1, max=72)),
-        vol.Optional("limit", default=40): vol.All(int, vol.Range(min=1, max=500)),
+        vol.Optional("limit", default=40): vol.All(int, vol.Range(min=1, max=2000)),
+        # one whole day instead of the last hours
+        vol.Optional("date"): str,
         # only events where the NVR detected this
         vol.Optional("kind"): vol.In(KINDS),
     },
 )
 async def events(svc: Services, msg: dict[str, Any]) -> Any:
-    """Recent motion events of all cameras, newest first."""
+    """Motion events of all cameras, newest first: recent ones, or those of one day
+    (then with the days that have footage)."""
     kind = msg.get("kind")
     now = svc.now()
-    since = now - timedelta(hours=msg["hours"])
-    days = sorted({since.date(), now.date()})
+    footage: set[date] = set()
+    if msg.get("date"):
+        try:
+            days = [date.fromisoformat(msg["date"])]
+        except ValueError as err:
+            raise APIError("bad date") from err
+        since = datetime.combine(days[0], datetime.min.time())
+        for data in svc.nvrs().values():
+            try:
+                footage.update(await data.days())
+            except DVRIPError as err:
+                raise APIError(str(err)) from err
+    else:
+        since = now - timedelta(hours=msg["hours"])
+        days = [since.date() + timedelta(days=n) for n in range((now.date() - since.date()).days + 1)]
     found_all = []
     for entry_id, data in svc.nvrs().items():
         for ch in data.channels:
@@ -174,7 +190,21 @@ async def events(svc: Services, msg: dict[str, Any]) -> Any:
                     if e.end >= since and (kind is None or kind in e.kinds)
                 ]
     found_all.sort(key=lambda e: e["begin"], reverse=True)
-    return {"events": found_all[: msg["limit"]]}
+    out: dict[str, Any] = {"events": found_all[: msg["limit"]]}
+    if msg.get("date"):
+        out["days"] = [d.isoformat() for d in sorted(footage, reverse=True)]
+    return out
+
+
+@command("active")
+async def active(svc: Services, msg: dict[str, Any]) -> Any:
+    """What the NVR detects right now, by camera. Asks nothing of the NVR."""
+    found: dict[tuple[str, int], list[str]] = {}
+    for entry_id, data in svc.nvrs().items():
+        for ch, kind in data.alarms.active if data.alarms else ():
+            if ch in data.channels:
+                found.setdefault((entry_id, ch + 1), []).append(kind)
+    return {"active": [{"entry_id": e, "channel": ch, "kinds": kinds} for (e, ch), kinds in found.items()]}
 
 
 @command(

@@ -105,7 +105,8 @@ downloaded and checked against SHA-256 (amd64, arm64, arm).
 |---|---|
 | `xmeye_full_nvr/cameras` | cameras with `entry_id`, `channel`, `name`, `entity_id`, `sub_entity_id` |
 | `xmeye_full_nvr/day {entry_id, channel, date?}` | `recordings`, `events` (merged motion), `days` with footage |
-| `xmeye_full_nvr/events {hours, limit}` | recent events of all cameras |
+| `xmeye_full_nvr/events {hours \| date, limit}` | events of all cameras, newest first: the last hours, or one whole day (then also `days` with footage) |
+| `xmeye_full_nvr/active` | what the NVR detects right now: `active` `[{entry_id, channel, kinds}]`, from the alarm stream |
 | `xmeye_full_nvr/play {entry_id, channel, time, speed, hevc}` (`hevc`: the browser decodes H.265, so no transcoding) | HLS `url`, `begin`, `end`, `file_begin`, `speed` the server applied (1 or ≥ 4) |
 | `xmeye_full_nvr/download {entry_id, channel, begin, end}` (at most 24 h) | one-time `url` of an MP4, file `name`, the `begin` / `end` it covers; `null` if nothing was recorded |
 | `xmeye_full_nvr/nvr {entry_id}` (admin) | system, storage, work state, record and motion config, titles |
@@ -114,6 +115,8 @@ downloaded and checked against SHA-256 (amd64, arm64, arm).
 | `xmeye_full_nvr/probe {entry_id, channel, time, seconds}` (admin) | diagnostics: real frame rate and download speed |
 
 `GET /api/xmeye_full_nvr/thumb/<entry_id>/<channel>/<YYYYmmddHHMMSS>.jpg` (HA auth) returns an event thumbnail.
+`ThumbnailCache.keep_warm` makes those of today's newest 60 events a while after new alarms, so the panel opens with
+pictures. An event without a picture yet is asked for again until it is 10 minutes old: its file comes later.
 
 Downloads (`ExportSession` in `playback.py`): the same pipeline as playback, run over every file in the
 range one after the other, stopped at the first key frame at or after `end` (by the I-frames' NVR time
@@ -126,6 +129,18 @@ unfinished so the browser reports a failed download.
 The panel (`frontend/xmeye-full-nvr-panel.js`) is a plain web component without a build step. Live video uses HA's
 `camera/webrtc/*` WebSocket API, falling back to `camera/stream` HLS. Recordings play through hls.js
 (native HLS on Safari).
+
+The panel has four views (`live`, `events`, `cam`, `settings`) in one shadow root; `leave()` takes one down. It
+listens for clicks once, on `.app`, and buttons say what they do in `data-*`. Below 820 px of its own width (a
+container query, not the window: HA's sidebar takes space) it has the phone layout. Colours are variables with a
+light and a dark set, chosen by `hass.themes.darkMode`, or by the system in the standalone app. The last picture
+of every camera is kept as a canvas (`stills`), so a view opens with pictures while its streams connect.
+In the camera view everything is a second of the day: `win` is what the timeline shows, `seek()` stays inside the
+running HLS session when it can and starts a new one otherwise.
+
+The settings (`frontend/xmeye-full-nvr-settings.js`) load when they are opened. A row is a field `F(path, label,
+type)` of an NVR config; inside `data-cfg="<config>"` a change is written at once, one write at a time, and goes back
+when the NVR refuses it. What can cut a connection is in a `data-form` with an Apply button.
 
 ## Testing
 

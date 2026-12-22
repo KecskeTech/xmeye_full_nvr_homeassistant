@@ -47,7 +47,7 @@ class App:
         self.session: aiohttp.ClientSession | None = None
         self._lock = asyncio.Lock()
         self._task: asyncio.Task | None = None
-        self._watch: asyncio.Task | None = None
+        self._watch: list[asyncio.Task] = []
         self._alarm_store = JsonStore(data_dir / "events.json")
         self._homekit_store = JsonStore(data_dir / "homekit.json")
         self._snapshots: dict[str, tuple[float, bytes]] = {}
@@ -158,7 +158,10 @@ class App:
         data.alarms = AlarmListener(client, self._alarm_store)
         await data.alarms.async_start()
         self.nvr = data
-        self._watch = background(data.watch_channels(), "xmeye channel check")
+        self._watch = [
+            background(data.watch_channels(), "xmeye channel check"),
+            background(self.services.thumbs.keep_warm(data), "xmeye thumbnails"),
+        ]
         self.error = None
         self.status = f"Connected to {data.model} at {s.host}"
         _LOGGER.info(self.status)
@@ -166,9 +169,9 @@ class App:
     async def _disconnect(self) -> None:
         data, self.nvr = self.nvr, None
         self.streams = {}
-        if self._watch:
-            self._watch.cancel()
-            self._watch = None
+        for task in self._watch:
+            task.cancel()
+        self._watch = []
         if data is None:
             return
         await data.alarms.async_stop()
