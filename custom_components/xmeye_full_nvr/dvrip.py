@@ -7,20 +7,31 @@ NBD88X16S-KL-V3 NVR (firmware V4.03.R11), see NOTES.md.
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import contextlib
 import hashlib
 import json
 import logging
 import re
+import secrets
 import struct
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+from cryptography.hazmat.primitives import padding as symmetric_padding
+from cryptography.hazmat.primitives.asymmetric import padding as asymmetric_padding
+from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+
 _LOGGER = logging.getLogger(__name__)
 
 HEADER = struct.Struct("<BB2xIIBBHI")
+PRELOGIN_AES_KEY = b"dashoiahfarqdasr"
+RSA_CLAIM_SESSION = 0x0001869F
+RSA_CLAIM_TOTAL_PKT = 0x63
 
 MSG_LOGIN = 1000
 MSG_KEEPALIVE = 1006
@@ -31,12 +42,14 @@ MSG_CHANNEL_TITLE = 1048
 MSG_PLAYBACK = 1420
 MSG_PLAYBACK_CLAIM = 1424
 MSG_MONITOR = 1410
+MSG_MONITOR_DATA = 1412
 MSG_MONITOR_CLAIM = 1413
 MSG_PLAYBACK_DATA = 1422
 MSG_DOWNLOAD_DATA = 1426
 MSG_FILE_QUERY = 1440
 MSG_CALENDAR = 1446
 MSG_LOG_QUERY = 1442
+MEDIA_MESSAGE_IDS = (MSG_MONITOR_DATA, MSG_PLAYBACK_DATA, MSG_DOWNLOAD_DATA)
 
 RET_OK = (100, 515)
 RET_NO_FILES = (109, 119)
@@ -61,6 +74,10 @@ class DVRIPAuthError(DVRIPError):
     """Wrong user name or password."""
 
 
+class DVRIPProtocolError(DVRIPError):
+    """Malformed or unsupported protocol data."""
+
+
 def sofia_hash(password: str) -> str:
     digest = hashlib.md5(password.encode()).digest()
     return "".join(
@@ -72,6 +89,83 @@ def _hex(value: Any) -> int:
     if isinstance(value, int):
         return value
     return int(str(value), 16)
+
+
+def _aes_encrypt_base64(payload: bytes, key: bytes) -> bytes:
+    padder = symmetric_padding.PKCS7(algorithms.AES.block_size).padder()
+    padded = padder.update(payload) + padder.finalize()
+    encryptor = Cipher(algorithms.AES(key), modes.CBC(b"\0" * 16)).encryptor()
+    return base64.b64encode(encryptor.update(padded) + encryptor.finalize())
+
+
+def _aes_decrypt_base64(payload: bytes, key: bytes) -> bytes:
+    encoded = payload.strip(b"\0\r\n\t ")
+    try:
+        ciphertext = base64.b64decode(encoded, validate=True)
+        if not ciphertext or len(ciphertext) % 16:
+            raise ValueError("invalid AES ciphertext length")
+        decryptor = Cipher(algorithms.AES(key), modes.CBC(b"\0" * 16)).decryptor()
+        padded = decryptor.update(ciphertext) + decryptor.finalize()
+        unpadder = symmetric_padding.PKCS7(algorithms.AES.block_size).unpadder()
+        try:
+            return unpadder.update(padded) + unpadder.finalize()
+        except ValueError:
+            return padded.rstrip(b"\0\r\n ")
+    except (binascii.Error, ValueError) as err:
+        raise DVRIPProtocolError("Invalid AES-encrypted DVRIP payload") from err
+
+
+def _decrypt_aes_or_plain_json(payload: bytes, key: bytes) -> bytes:
+    if payload.lstrip(b"\0\r\n\t ").startswith(b"{"):
+        return payload
+    return _aes_decrypt_base64(payload, key)
+
+
+def _decode_claim(packet: tuple[int, bytes]) -> dict[str, Any]:
+    try:
+        plaintext = _decrypt_aes_or_plain_json(packet[1], PRELOGIN_AES_KEY)
+        value = json.loads(plaintext.decode("utf-8").rstrip("\0\n"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as err:
+        raise DVRIPProtocolError("Invalid JSON in RSA login claim response") from err
+    if not isinstance(value, dict):
+        raise DVRIPProtocolError("Expected an object in RSA login claim response")
+    return value
+
+
+def _parse_rsa_public_key(value: str) -> rsa.RSAPublicKey:
+    try:
+        modulus_hex, exponent_hex = value.strip().split(",")
+        modulus = int(modulus_hex.removeprefix("0x"), 16)
+        exponent = int(exponent_hex.removeprefix("0x"), 16)
+        return rsa.RSAPublicNumbers(exponent, modulus).public_key()
+    except (AttributeError, ValueError, TypeError) as err:
+        raise DVRIPProtocolError("Invalid RSA public key in login claim") from err
+
+
+def _rsa_encrypt_hex(public_key: rsa.RSAPublicKey, value: str) -> str:
+    return public_key.encrypt(
+        value.encode("utf-8"), asymmetric_padding.PKCS1v15()
+    ).hex().upper()
+
+
+def _parse_not_encrypt_msg_ids(value: Any) -> frozenset[int]:
+    if value is None:
+        return frozenset()
+    if not isinstance(value, list):
+        raise DVRIPProtocolError("Invalid NotEncryptMsgID in login response")
+    try:
+        values = []
+        for item in value:
+            if isinstance(item, bool) or not isinstance(item, str | int):
+                raise ValueError("message id must be a string or integer")
+            values.append(
+                int(item, 16 if item.lower().startswith("0x") else 10)
+                if isinstance(item, str)
+                else item
+            )
+        return frozenset(values)
+    except (AttributeError, TypeError, ValueError) as err:
+        raise DVRIPProtocolError("Invalid NotEncryptMsgID in login response") from err
 
 
 @dataclass(frozen=True)
@@ -122,6 +216,9 @@ class Connection:
         self._writer = writer
         self.session = 0
         self._seq = 0
+        self.communicate_key: str | None = None
+        self.data_use_aes = False
+        self.not_encrypt_msg_ids: frozenset[int] = frozenset()
 
     @classmethod
     async def open(cls, host: str, port: int) -> Connection:
@@ -133,13 +230,37 @@ class Connection:
             raise DVRIPError(f"cannot connect to {host}:{port}: {err}") from err
         return cls(reader, writer)
 
-    async def send(self, msg_id: int, payload: dict[str, Any] | None) -> None:
+    async def send(
+        self,
+        msg_id: int,
+        payload: dict[str, Any] | bytes | None,
+        *,
+        session: int | None = None,
+        channel: int = 1,
+        total_pkt: int = 0,
+    ) -> None:
         body = b""
         if payload is not None:
-            if self.session:
-                payload = {**payload, "SessionID": f"0x{self.session:08X}"}
-            body = json.dumps(payload, separators=(",", ":")).encode() + b"\n\0"
-        header = HEADER.pack(0xFF, 1, self.session, self._seq, 0, 0, msg_id, len(body))
+            packet_session = self.session if session is None else session
+            if packet_session and isinstance(payload, dict) and "SessionID" not in payload:
+                payload = {**payload, "SessionID": f"0x{packet_session:08X}"}
+            if isinstance(payload, bytes):
+                body = payload
+            else:
+                body = json.dumps(payload, separators=(",", ":")).encode()
+                if (
+                    self.data_use_aes
+                    and self.communicate_key is not None
+                    and msg_id not in self.not_encrypt_msg_ids
+                ):
+                    body = _aes_encrypt_base64(body, self.communicate_key.encode("ascii")) + b"\0"
+                    channel = 1
+                else:
+                    body += b"\n\0"
+        packet_session = self.session if session is None else session
+        header = HEADER.pack(
+            0xFF, channel, packet_session, self._seq, total_pkt, 0, msg_id, len(body)
+        )
         self._seq += 1
         self._writer.write(header + body)
         await self._writer.drain()
@@ -155,13 +276,25 @@ class Connection:
             raise DVRIPError(f"read failed: {err!r}") from err
         if session:
             self.session = session
+        if (
+            self.communicate_key is not None
+            and msg_id not in self.not_encrypt_msg_ids
+            and msg_id not in MEDIA_MESSAGE_IDS
+        ):
+            body = _decrypt_aes_or_plain_json(body, self.communicate_key.encode("ascii"))
         return msg_id, body
 
     async def request(
-        self, msg_id: int, payload: dict[str, Any] | None
+        self,
+        msg_id: int,
+        payload: dict[str, Any] | bytes | None,
+        *,
+        session: int | None = None,
+        channel: int = 1,
+        total_pkt: int = 0,
     ) -> dict[str, Any]:
         """Send and wait for the reply (reply id = request id + 1)."""
-        await self.send(msg_id, payload)
+        await self.send(msg_id, payload, session=session, channel=channel, total_pkt=total_pkt)
         while True:
             reply_id, body = await self.read()
             if reply_id == msg_id + 1:
@@ -173,23 +306,112 @@ class Connection:
         except ValueError as err:
             raise DVRIPError(f"bad JSON reply to {msg_id}: {text[:200]}") from err
 
-    async def login(self, username: str, password: str) -> dict[str, Any]:
-        reply = await self.request(
-            MSG_LOGIN,
-            {
-                "EncryptType": "MD5",
-                "LoginType": "DVRIP-Web",
-                "PassWord": sofia_hash(password),
-                "UserName": username,
-            },
-        )
+    async def login(
+        self, username: str, password: str, *, prefer_rsa: bool = False
+    ) -> dict[str, Any]:
+        if prefer_rsa:
+            reply = await self._rsa_login(username, password)
+        else:
+            reply = await self.request(
+                MSG_LOGIN,
+                {
+                    "EncryptType": "MD5",
+                    "LoginType": "DVRIP-Web",
+                    "PassWord": sofia_hash(password),
+                    "UserName": username,
+                },
+            )
+            if reply.get("Ret") == 124:
+                reply = await self._rsa_login(username, password)
         ret = reply.get("Ret")
         if ret in RET_BAD_PASSWORD:
             raise DVRIPAuthError(f"login rejected (Ret {ret})")
-        if ret not in RET_OK:
+        if ret not in RET_OK and ret != 0:
             raise DVRIPError(f"login failed (Ret {ret})")
         self.session = _hex(reply["SessionID"])
         return reply
+
+    async def _rsa_login(self, username: str, password: str) -> dict[str, Any]:
+        claim_packet = await self._request_packet(
+            MSG_MONITOR_CLAIM,
+            {
+                "Name": "OPMonitor",
+                "OPMonitor": {
+                    "Action": "Claim",
+                    "Parameter": {
+                        "Channel": 0,
+                        "CombinMode": "CONNECT_ALL",
+                        "StreamType": "Main",
+                        "TransMode": "TCP",
+                    },
+                },
+                "SessionID": "0x000001869f",
+            },
+            session=RSA_CLAIM_SESSION,
+            channel=1,
+            total_pkt=RSA_CLAIM_TOTAL_PKT,
+        )
+        claim = _decode_claim(claim_packet)
+        if claim.get("Ret") not in (0, 100):
+            return claim
+        key_value = claim.get("PublicKey")
+        if not isinstance(key_value, str) or not key_value:
+            raise DVRIPProtocolError("RSA login claim did not include a public key")
+        public_key = _parse_rsa_public_key(key_value)
+        communicate_key = "".join(secrets.choice(SOFIA_CHARS) for _ in range(16))
+        payload = {
+            "EncryptType": "MD5",
+            "LoginType": "DVRIP-Web",
+            "UserName": _rsa_encrypt_hex(public_key, username),
+            "PassWord": _rsa_encrypt_hex(public_key, sofia_hash(password)),
+            "CommunicateKey": _rsa_encrypt_hex(public_key, communicate_key),
+            "UserAgent": "",
+        }
+        reply = await self.request(MSG_LOGIN, payload, session=0)
+        if reply.get("Ret") not in (0, 100):
+            return reply
+        self.communicate_key = communicate_key
+        encryption_types = claim.get("DataEncryptionType")
+        claim_supports_aes = isinstance(encryption_types, dict) and any(
+            encryption_types.get(name) is True for name in ("AES", "AESV2")
+        )
+        self.data_use_aes = reply.get("DataUseAES") is True or claim_supports_aes
+        self.not_encrypt_msg_ids = (
+            _parse_not_encrypt_msg_ids(claim.get("NotEncryptMsgID"))
+            | _parse_not_encrypt_msg_ids(reply.get("NotEncryptMsgID"))
+        )
+        _LOGGER.debug(
+            "RSA login to %s negotiated AES=%s (claim supports AES=%s), "
+            "unencrypted messages=%s",
+            self._writer.get_extra_info("peername"),
+            self.data_use_aes,
+            claim_supports_aes,
+            sorted(self.not_encrypt_msg_ids),
+        )
+        return reply
+
+    async def _request_packet(
+        self,
+        msg_id: int,
+        payload: dict[str, Any],
+        *,
+        session: int,
+        channel: int,
+        total_pkt: int,
+    ) -> tuple[int, bytes]:
+        await self.send(
+            msg_id, payload, session=session, channel=channel, total_pkt=total_pkt
+        )
+        while True:
+            reply = await self.read()
+            if reply[0] == msg_id + 1:
+                return reply
+
+    def copy_auth_from(self, other: Connection) -> None:
+        """Use the authenticated control session's encryption on a data socket."""
+        self.communicate_key = other.communicate_key
+        self.data_use_aes = other.data_use_aes
+        self.not_encrypt_msg_ids = other.not_encrypt_msg_ids
 
     async def close(self) -> None:
         self._writer.close()
@@ -206,11 +428,20 @@ class DVRIPClient:
 
     IDLE_CLOSE = 120
 
-    def __init__(self, host: str, port: int, username: str, password: str) -> None:
+    def __init__(
+        self,
+        host: str,
+        port: int,
+        username: str,
+        password: str,
+        *,
+        prefer_rsa: bool = False,
+    ) -> None:
         self.host = host
         self.port = port
         self._username = username
         self._password = password
+        self._prefer_rsa = prefer_rsa
         self._conn: Connection | None = None
         self._lock = asyncio.Lock()
         self._alive_interval = 20
@@ -221,7 +452,9 @@ class DVRIPClient:
     async def _connect(self) -> Connection:
         conn = await Connection.open(self.host, self.port)
         try:
-            self.login_info = await conn.login(self._username, self._password)
+            self.login_info = await conn.login(
+                self._username, self._password, prefer_rsa=self._prefer_rsa
+            )
         except BaseException:
             await conn.close()
             raise
@@ -438,6 +671,7 @@ class DVRIPClient:
         try:
             data = await Connection.open(self.host, self.port)
             data.session = control.session
+            data.copy_auth_from(control)
             reply = await data.request(
                 MSG_PLAYBACK_CLAIM,
                 {"Name": "OPPlayBack", "OPPlayBack": {"Action": "Claim", **body}},
@@ -515,6 +749,7 @@ class DVRIPClient:
         try:
             data = await Connection.open(self.host, self.port)
             data.session = control.session
+            data.copy_auth_from(control)
             reply = await data.request(MSG_MONITOR_CLAIM, body("Claim"))
             if reply.get("Ret") not in RET_OK:
                 raise DVRIPError(f"live claim failed (Ret {reply.get('Ret')})")
