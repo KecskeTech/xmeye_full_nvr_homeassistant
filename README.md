@@ -1,10 +1,15 @@
-# XMeye Full NVR for Home Assistant
+# XMeye Full NVR for Home Assistant (RSA Fork)
 
-[![HACS](https://img.shields.io/badge/HACS-Default-41BDF5.svg)](https://hacs.xyz)
-[![Validate](https://github.com/kasik96/xmeye_full_nvr_homeassistant/actions/workflows/validate.yml/badge.svg)](https://github.com/kasik96/xmeye_full_nvr_homeassistant/actions/workflows/validate.yml)
-[![Buy me a beer](https://img.shields.io/badge/Buy%20me%20a%20beer-FF813F?logo=buymeacoffee&logoColor=white)](https://www.buymeacoffee.com/kasik96)
+[![Add to Home Assistant](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=KecskeTech&repository=xmeye_full_nvr_homeassistant&category=integration)
+[![Validate](https://github.com/KecskeTech/xmeye_full_nvr_homeassistant/actions/workflows/validate.yml/badge.svg)](https://github.com/KecskeTech/xmeye_full_nvr_homeassistant/actions/workflows/validate.yml)
+[![Original project](https://img.shields.io/badge/Original%20project-kasik96-blue.svg)](https://github.com/kasik96/xmeye_full_nvr_homeassistant)
 
 <img src="custom_components/xmeye_full_nvr/brand/icon.png" width="96" align="right" alt="">
+
+This fork adds **RSA/AES DVRIP login support** for newer Xiongmai / XMeye NVR firmware.
+The original integration only supports the legacy MD5 login; newer firmware answers it with
+`Ret 124` and needs RSA login with an AES-encrypted session. This fork falls back to RSA/AES
+automatically when the NVR rejects the legacy login.
 
 One integration for a Xiongmai / XMeye NVR:
 
@@ -37,6 +42,7 @@ for Windows, macOS and Linux.
 Talks the NVR's own DVRIP protocol (port 34567, what the XMeye app uses) for recordings
 and its RTSP server (port 554) for live video. Tested on an NBD88X16S-KL-V3 NVR,
 firmware V4.03.R11, with H.264 and H.265 cameras, on Home Assistant OS 2026.10.
+The RSA/AES login fallback in this fork was tested on an NBD80S16S-KL NVR.
 
 ## The panel (sidebar → XMeye Full NVR)
 
@@ -94,10 +100,13 @@ The panel works on phones too: the sections are at the bottom, and the event lis
 
 ## Install
 
-1. **HACS:** search for *XMeye Full NVR* and download it. Until it is in the HACS default list,
-   add this repository as a custom repository (category *Integration*) first.
+1. **Marketplace:** open **Settings → Marketplace → Add from link**, add
+   `https://github.com/KecskeTech/xmeye_full_nvr_homeassistant`, then install
+   **XMeye Full NVR (RSA Fork)**.
+   **HACS:** add `https://github.com/KecskeTech/xmeye_full_nvr_homeassistant` as a custom
+   repository (category *Integration*) and download it.
    **Manually:** copy `custom_components/xmeye_full_nvr` to `<config>/custom_components/`.
-2. Restart Home Assistant, then **Settings → Devices & services → Add integration → XMeye NVR**.
+2. Restart Home Assistant, then **Settings → Devices & services → Add integration → XMeye Full NVR (RSA Fork)**.
 3. Enter the NVR's host, the DVRIP port (34567), the RTSP port (554), user and password.
    The password is stored only in the config entry. If the NVR's RTSP server does not answer,
    setup says so: recordings work without it, live video does not.
@@ -125,8 +134,9 @@ options held a name per camera; channels whose name was empty stay hidden until 
 The panel (live grid, recordings, events, NVR settings and HomeKit) as a program of its own.
 It needs no Home Assistant and nothing else installed.
 
-1. Download the file for your computer from the
-   [latest release](https://github.com/kasik96/xmeye_full_nvr_homeassistant/releases/latest):
+1. Download the file for your computer from the original project's
+   [latest release](https://github.com/kasik96/xmeye_full_nvr_homeassistant/releases/latest)
+   (the standalone app is not changed by this fork and does not include the RSA login fallback):
    `…-windows-x64.exe`, `…-macos-arm64.zip` (Apple silicon), `…-macos-x64.zip` (Intel) or `…-linux-x64`.
 2. Start it. The browser opens `http://localhost:18765`. On the first start enter the NVR's address,
    user and password (the same as in the XMeye app). The password is kept in the system keychain
@@ -282,8 +292,9 @@ format) for every download. It has no RTSP server, so live tiles stay empty.
 
 ## Support
 
-The integration is free. If it saves you time, you can
-[buy me a beer](https://www.buymeacoffee.com/kasik96). Thank you!
+The integration is free. The original project is maintained by
+[kasik96](https://github.com/kasik96/xmeye_full_nvr_homeassistant); this fork adds RSA/AES
+DVRIP login support for newer NVR firmware.
 
 ## Third-party code
 

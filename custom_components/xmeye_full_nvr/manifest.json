@@ -1,6 +1,6 @@
 {
   "domain": "xmeye_full_nvr",
-  "name": "XMeye Full NVR",
+  "name": "XMeye Full NVR (RSA Fork)",
   "codeowners": [
     "@kasik96"
   ],
@@ -20,5 +20,5 @@
   "requirements": [
     "cryptography>=42"
   ],
-  "version": "0.9.3"
+  "version": "0.9.4"
 }
