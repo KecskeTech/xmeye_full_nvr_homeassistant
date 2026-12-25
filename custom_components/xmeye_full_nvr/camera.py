@@ -5,10 +5,13 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+from urllib.parse import quote
 
+import aiohttp
 from homeassistant.components.camera import Camera, CameraEntityFeature
 from homeassistant.components.ffmpeg import async_get_image, get_ffmpeg_manager
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -83,6 +86,9 @@ class XMeyeCamera(Camera):
 
     async def _snapshot(self, width: int | None, height: int | None) -> bytes | None:
         """One picture of the sub stream, straight from the NVR."""
+        image = await self._snapshot_http()
+        if image:
+            return image
         try:
             frame = await self._data.client.snapshot_frame(self._channel, sub=True)
             image = await self._frame_to_jpeg(frame, width, height)
@@ -91,6 +97,30 @@ class XMeyeCamera(Camera):
         except (DVRIPError, OSError, TimeoutError) as err:
             _LOGGER.debug("DVRIP snapshot ch%d failed: %s", self._channel + 1, err)
         return await self._snapshot_rtsp(width, height)
+
+    async def _snapshot_http(self) -> bytes | None:
+        """JPEG from the NVR's web snapshot endpoint (sub stream)."""
+        user = quote(self._data.username, safe="")
+        password = quote(self._data.password, safe="")
+        url = (
+            f"http://{self._data.host}/webcapture.jpg"
+            f"?command=snap&channel={self._channel + 1}&user={user}&password={password}"
+        )
+        session = async_get_clientsession(self.hass)
+        try:
+            async with asyncio.timeout(10):
+                async with session.get(url) as response:
+                    if response.status != 200:
+                        return None
+                    content_type = response.headers.get("Content-Type", "")
+                    if not content_type.startswith("image/"):
+                        return None
+                    data = await response.read()
+                    if data.startswith(b"\xff\xd8"):
+                        return data
+        except (aiohttp.ClientError, OSError, TimeoutError) as err:
+            _LOGGER.debug("HTTP snapshot ch%d failed: %s", self._channel + 1, err)
+        return None
 
     async def _snapshot_rtsp(
         self, width: int | None, height: int | None
