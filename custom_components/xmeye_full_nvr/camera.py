@@ -4,16 +4,19 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 
 from homeassistant.components.camera import Camera, CameraEntityFeature
-from homeassistant.components.ffmpeg import async_get_image
+from homeassistant.components.ffmpeg import async_get_image, get_ffmpeg_manager
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import XMeyeConfigEntry, XMeyeData
 from .const import DOMAIN
-from .dvrip import DVRIPError
+from .dvrip import CODEC_H265, DVRIPError, Frame
+
+_LOGGER = logging.getLogger(__name__)
 
 SNAPSHOT_MAX_AGE = 10  # s
 SNAPSHOT_KEYFRAME = 1.5  # s to wait for a snapshot before asking for a key frame
@@ -80,6 +83,19 @@ class XMeyeCamera(Camera):
 
     async def _snapshot(self, width: int | None, height: int | None) -> bytes | None:
         """One picture of the sub stream, straight from the NVR."""
+        try:
+            frame = await self._data.client.snapshot_frame(self._channel, sub=True)
+            image = await self._frame_to_jpeg(frame, width, height)
+            if image:
+                return image
+        except (DVRIPError, OSError, TimeoutError) as err:
+            _LOGGER.debug("DVRIP snapshot ch%d failed: %s", self._channel + 1, err)
+        return await self._snapshot_rtsp(width, height)
+
+    async def _snapshot_rtsp(
+        self, width: int | None, height: int | None
+    ) -> bytes | None:
+        """Fallback snapshot from the RTSP sub stream."""
         task = self.hass.async_create_task(
             async_get_image(
                 self.hass,
@@ -98,3 +114,50 @@ class XMeyeCamera(Camera):
             return await task
         finally:
             task.cancel()
+
+    async def _frame_to_jpeg(
+        self, frame: Frame, width: int | None, height: int | None
+    ) -> bytes | None:
+        """Decode one DVRIP key frame into a JPEG."""
+        try:
+            binary = get_ffmpeg_manager(self.hass).binary
+        except (KeyError, AttributeError, ValueError):
+            binary = "ffmpeg"
+        codec = "hevc" if frame.codec == CODEC_H265 else "h264"
+        scale: list[str] = []
+        if width or height:
+            if width and height:
+                scale = ["-vf", f"scale={width}:{height}:force_original_aspect_ratio=decrease"]
+            elif width:
+                scale = ["-vf", f"scale={width}:-2"]
+            else:
+                scale = ["-vf", f"scale=-2:{height}"]
+        proc = await asyncio.create_subprocess_exec(
+            binary,
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-threads",
+            "2",
+            "-f",
+            codec,
+            "-i",
+            "pipe:0",
+            *scale,
+            "-frames:v",
+            "1",
+            "-q:v",
+            "5",
+            "-f",
+            "mjpeg",
+            "pipe:1",
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        try:
+            out, _ = await asyncio.wait_for(proc.communicate(frame.data), timeout=20)
+        except TimeoutError:
+            proc.kill()
+            return None
+        return out or None

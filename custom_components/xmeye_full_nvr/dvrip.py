@@ -773,6 +773,54 @@ class DVRIPClient:
                 await data.close()
             await control.close()
 
+    async def snapshot_frame(self, channel: int, sub: bool = True) -> Frame:
+        """Return the first key frame of a live DVRIP session.
+
+        Newer NVRs often fail or time out on RTSP still-image snapshots, while
+        the DVRIP live stream still delivers a key frame immediately. The
+        connection is closed right after the frame is received.
+        """
+        params = {
+            "Channel": channel,
+            "CombinMode": "NONE",
+            "StreamType": "Extra1" if sub else "Main",
+            "TransMode": "TCP",
+        }
+
+        def body(action: str) -> dict[str, Any]:
+            return {"Name": "OPMonitor", "OPMonitor": {"Action": action, "Parameter": params}}
+
+        control = await self.open_session()
+        data: Connection | None = None
+        started = False
+        try:
+            data = await Connection.open(self.host, self.port)
+            data.session = control.session
+            data.copy_auth_from(control)
+            reply = await data.request(MSG_MONITOR_CLAIM, body("Claim"))
+            if reply.get("Ret") not in RET_OK:
+                raise DVRIPError(f"live claim failed (Ret {reply.get('Ret')})")
+            started = True
+            reply = await control.request(MSG_MONITOR, body("Start"))
+            if reply.get("Ret") not in RET_OK:
+                raise DVRIPError(f"live start failed (Ret {reply.get('Ret')})")
+            parser = FrameParser()
+            async with asyncio.timeout(KEYFRAME_WAIT):
+                while True:
+                    _, chunk = await data.read()
+                    for frame in parser.feed(chunk):
+                        if frame.kind in FRAME_I:
+                            return frame
+        except TimeoutError as err:
+            raise DVRIPError("no key frame") from err
+        finally:
+            if started:
+                with contextlib.suppress(Exception):
+                    await control.send(MSG_MONITOR, body("Stop"))
+            if data:
+                await data.close()
+            await control.close()
+
 
 # --- Media frames -----------------------------------------------------------
 

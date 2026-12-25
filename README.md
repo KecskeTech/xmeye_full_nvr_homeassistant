@@ -15,6 +15,8 @@ One integration for a Xiongmai / XMeye NVR:
 
 * **Live cameras** for every NVR channel (main stream, plus a hidden sub-stream camera),
   with low-latency WebRTC through Home Assistant's built-in go2rtc.
+* **Camera snapshots** for dashboard cards and entity pictures: JPEG stills are taken from the
+  NVR's DVRIP live keyframe (sub stream), with an RTSP fallback.
 * **HomeKit** without transcoding: switch cameras on in the panel's settings and pair them
   with the code shown there. A dedicated go2rtc serves them to Apple Home.
 * **Motion sensors** per camera from the NVR's live alarm stream (`binary_sensor.<camera>_motion`;
