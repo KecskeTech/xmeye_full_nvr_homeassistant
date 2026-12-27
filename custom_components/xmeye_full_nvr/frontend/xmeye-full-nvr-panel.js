@@ -171,6 +171,7 @@ main { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; }
 .play .i { width:28px; height:28px; fill:currentColor; stroke:none; }
 .txt { font-size:15px; font-weight:600; width:52px; }
 .spd { display:flex; align-items:center; gap:2px; padding:2px; border-radius:18px; background:#ffffff1f; }
+.ctl > .spd { justify-self:start; width:max-content; }
 .spdb { height:32px; min-width:32px; padding:0 7px; border-radius:16px; font-size:13px; font-weight:600; color:var(--ink); }
 .ctl .spdb { color:#fff; }
 .ctl .spdb[aria-pressed=true] { background:#fff; color:#000; box-shadow:0 1px 4px #0006; }
