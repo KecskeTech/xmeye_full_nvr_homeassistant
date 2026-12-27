@@ -63,7 +63,7 @@ only people, vehicles or motion. Events of a camera that follow each other close
   Click or drag to play from that moment, scroll to zoom. On a phone the timeline moves under your
   finger, and two fingers zoom. Playback goes on into the next file. The arrows next to the day
   reach every day the NVR has footage for.
-* Back and forward 10 seconds, previous and next event, speed 1×, 2×, 4×, 6×, 12×, 24×.
+* Back and forward 10 seconds, previous and next event, speed 1×, 2×, 4×, 8×, 16× (buttons at the bottom left of the player).
 * The day's events with thumbnails, each with a button that saves it as an MP4. The video is
   copied as the NVR recorded it, so H.265 cameras give H.265 files (VLC, QuickTime and Windows
   play them).
@@ -263,7 +263,7 @@ Video timing comes from the NVR's per-I-frame time stamps (the frame rate in the
 is not always right). For 1–2× the browser speeds up playback. From 4× the server sends
 only key frames on a compressed time line. Downloads from the NVR run at about
 1 MB/s, so the real top speed is about 8 Mbit/s ÷ the camera's bitrate: a 0.5 Mbit/s camera
-does 24×, a 5 Mbit/s camera about 1.5×.
+can reach 16×, a 5 Mbit/s camera about 1.5×.
 
 Thumbnails are the first I-frame two seconds into an event (one short download each).
 They are kept in memory, and the newest events' are made before anyone opens the panel.

@@ -213,7 +213,7 @@ async def active(svc: Services, msg: dict[str, Any]) -> Any:
         vol.Required("entry_id"): str,
         vol.Required("channel"): int,
         vol.Required("time"): str,
-        vol.Optional("speed", default=1): vol.In([1, 2, 4, 6, 12, 24]),
+        vol.Optional("speed", default=1): vol.In([1, 2, 4, 8, 16]),
         # the browser can decode H.265 (Safari, Chrome with hardware decoding)
         vol.Optional("hevc", default=False): bool,
     },

@@ -3,7 +3,7 @@
 // (go2rtc); recordings are HLS sessions from the integration, played with hls.js.
 
 const DAY = 86400;
-const SPEEDS = [1, 2, 4, 6, 12, 24];
+const SPEEDS = [1, 2, 4, 8, 16];
 const SERVER_SPEED = 4; // from here on the server sends key frames only
 const NARROW = 820; // px; below it everything is one column with the tabs at the bottom
 const MIN_SPAN = 300; // s the timeline shows at least
@@ -163,8 +163,19 @@ main { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; }
   -webkit-backdrop-filter:blur(20px) saturate(1.6); backdrop-filter:blur(20px) saturate(1.6); box-shadow:inset 0 0 0 .5px #fff3;
   display:grid; grid-template-columns:1fr auto 1fr; align-items:center; padding:0 6px; }
 .ctl > div { display:flex; align-items:center; } .ctl > div:last-child { justify-content:flex-end; }
+@container app (max-width: 1000px) {
+  .ctl { grid-template-columns:1fr auto 1fr; grid-template-areas:". trn ." "spd spd right"; height:auto; padding:4px 6px; row-gap:4px; }
+  .ctl > :first-child { grid-area:spd; } .ctl > :nth-child(2) { grid-area:trn; justify-self:center; }
+  .ctl > :last-child { grid-area:right; justify-self:end; }
+}
 .play .i { width:28px; height:28px; fill:currentColor; stroke:none; }
 .txt { font-size:15px; font-weight:600; width:52px; }
+.spd { display:flex; align-items:center; gap:2px; padding:2px; border-radius:18px; background:#ffffff1f; }
+.spdb { height:32px; min-width:32px; padding:0 7px; border-radius:16px; font-size:13px; font-weight:600; color:var(--ink); }
+.ctl .spdb { color:#fff; }
+.ctl .spdb[aria-pressed=true] { background:#fff; color:#000; box-shadow:0 1px 4px #0006; }
+.ctl2 .spd { background:var(--fill); }
+.ctl2 .spdb[aria-pressed=true] { background:var(--fill2); color:var(--ink); box-shadow:0 1px 4px #0003; }
 .ctl2 { display:none; }
 .tl { width:100%; background:var(--card); border-radius:18px; padding:6px 12px 8px; flex:none; user-select:none; -webkit-user-select:none; }
 .tlh { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; height:46px; }
@@ -230,7 +241,8 @@ aside .seg { overflow-x:auto; scrollbar-width:none; } aside .seg button { flex:1
   .filters .sel { flex:1; } .evs { grid-template-columns:1fr 1fr; gap:8px; }
   .cam { display:block; padding:0; height:auto; } .lft { display:contents; }
   .stage { width:100%; min-width:0; border-radius:0; position:sticky; top:0; z-index:4; } .ctl { display:none; }
-  .ctl2 { display:flex; justify-content:space-between; align-items:center; padding:4px 8px; } .ctl2 .ib { width:40px; }
+  .ctl2 { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px; padding:4px 8px; } .ctl2 .ib { width:40px; }
+  .ctl2 .spd { order:3; flex:1 1 100%; justify-content:center; }
   .ctl2 .play { background:var(--fill); width:52px; height:52px; border-radius:26px; }
   .tl { margin:0 12px; width:auto; padding:0 10px 8px; } .tlh { grid-template-columns:auto 1fr auto; } .tlh .ib { width:36px; }
   .clock { justify-content:center; font-size:17px; } .tl.cut .days { display:none; } .tl.cut .tlh { grid-template-columns:1fr auto; } .tl.cut .clock { justify-content:flex-start; }
@@ -1474,7 +1486,7 @@ class XMeyePanel extends HTMLElement {
     set(".trn", `${this.button("pe", "Previous event")}${this.button("b10", "Back 10 seconds")}
       <button class="ib play" data-act="play" aria-label="${this.paused ? "Play" : "Pause"}" title="${this.paused ? "Play" : "Pause"} (Space)">${icon(play)}</button>
       ${this.button("f10", "Forward 10 seconds").replace("<button", `<button ${off}`)}${this.button("ne", "Next event").replace("<button", `<button ${off}`)}`);
-    set(".spd", `<button class="ib txt num" data-act="speed" ${off} aria-label="Playback speed" title="Playback speed">${this.speed}×</button>`);
+    set(".spd", SPEEDS.map((s) => `<button class="spdb num" data-act="speed" data-speed="${s}" aria-pressed="${this.speed === s}" ${off} aria-label="${s} times speed" title="${s}× speed">${s}×</button>`).join(""));
     this.$$("[data-act=mute]").forEach((b) => (b.innerHTML = icon(this.muted ? "mute" : "sound")));
     const n = this.clip ? this.clip[1] - this.clip[0] : 0;
     set(".zm", this.clip
@@ -1766,7 +1778,7 @@ class XMeyePanel extends HTMLElement {
         if (ev) return this.play(addSeconds(ev.begin, -EVENT_LEAD));
         return this.date === today() ? this.goLive() : null;
       }
-      case "speed": return this.setSpeed(SPEEDS[(SPEEDS.indexOf(this.speed) + 1) % SPEEDS.length]);
+      case "speed": return this.setSpeed(Number(button?.dataset.speed || 1));
       case "mute":
         this.muted = !this.muted;
         this.video.muted = this.muted;
