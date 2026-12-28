@@ -231,8 +231,9 @@ async def play(svc: Services, msg: dict[str, Any]) -> Any:
         return None
     start = max(when, rec.begin)
     part = type(rec)(rec.channel, start, rec.end, rec.file_name, rec.size_kb)
-    # 1-2x: the browser speeds up; faster: key frames only, made by the server
-    speed = msg["speed"] if msg["speed"] >= FAST_SPEED else 1
+    # 1-2x: browser speeds up the full stream. >=4: one fast session at 4x,
+    # key frames only; browser playbackRate handles 8x and 16x without reload.
+    speed = FAST_SPEED if msg["speed"] >= FAST_SPEED else 1
     transcode = data.transcode_h265 and not msg["hevc"]
     session = await svc.playback.start(data.client, part, transcode, speed)
     return {

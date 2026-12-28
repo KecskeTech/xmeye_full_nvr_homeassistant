@@ -1883,7 +1883,7 @@ class XMeyePanel extends HTMLElement {
         entry_id: cam.entry_id,
         channel: cam.channel,
         time: stamp,
-        speed: this.speed >= SERVER_SPEED ? this.speed : 1,
+        speed: this.speed >= SERVER_SPEED ? SERVER_SPEED : 1,
         hevc: canPlayHevc(),
       });
     } catch (err) {
@@ -1968,7 +1968,9 @@ class XMeyePanel extends HTMLElement {
     if (this.isLive) return;
     this.speed = speed;
     this.renderControls();
-    const wanted = speed >= SERVER_SPEED ? speed : 1;
+    // All fast speeds share one 4x server session. Only crossing the
+    // 1-2x / 4x+ boundary needs a new HLS session.
+    const wanted = speed >= SERVER_SPEED ? SERVER_SPEED : 1;
     if (!this.playing || (this.playing.speed || 1) !== wanted) this.play(this.stampNow(), { paused: this.paused });
     else this.applyRate();
   }

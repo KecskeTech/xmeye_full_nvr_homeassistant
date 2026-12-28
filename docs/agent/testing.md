@@ -1,9 +1,11 @@
 # Testing Guidelines
 
 ## Overview
-There is no full automated test suite in this repo. Validate syntax, shared-module boundaries, and behavior with the mock NVR or a real NVR.
+
+No full automated test suite here. Check syntax, shared-module boundary, and behavior with mock NVR or real NVR.
 
 ## Checks Before Commit
+
 1. Python syntax:
    ```bash
    python3 -m py_compile custom_components/xmeye_full_nvr/*.py
@@ -12,7 +14,7 @@ There is no full automated test suite in this repo. Validate syntax, shared-modu
    ```bash
    node --check custom_components/xmeye_full_nvr/frontend/xmeye-full-nvr-panel.js
    ```
-3. Check shared modules stay HA-free (the same rule as `standalone/build.py`):
+3. Shared modules stay HA-free (same rule as `standalone/build.py`):
    ```bash
    python3 - <<'PY'
    import re
@@ -26,19 +28,23 @@ There is no full automated test suite in this repo. Validate syntax, shared-modu
    print("shared modules OK")
    PY
    ```
-4. If standalone files changed, verify `python standalone/build.py` in a suitable build environment.
+4. If standalone files changed, run `python standalone/build.py` in suitable build environment.
 
 ## Mock NVR
+
 ```bash
 python tools/mock_nvr.py some-recording.xm --port 34599
 ```
+
 - Login: `admin` / `test`.
 - Lists recordings every 10 minutes on channels 1 and 9.
-- No RTSP server, so live tiles stay empty.
+- No RTSP server. Live tiles stay empty.
 
 ## Real NVR Testing
-- NVR LAN test device: `192.168.5.5`, DVRIP `34567`, RTSP `554`; channel snapshots use `/webcapture.jpg`.
-- Use credentials entered by the user; never commit or print secrets.
-- Avoid repeated wrong-password attempts: the NVR can lock out the IP.
-- For UI changes, verify the panel in Home Assistant after updating the integration and restarting HA. Hard-refresh (`Ctrl+F5`) to bypass cached panel JS.
-- For speed controls, test 1×, 2×, 4×, 8×, 16× and confirm only supported values are accepted by `xmeye_full_nvr/play`.
+
+- NVR LAN test device: `192.168.5.5`, DVRIP `34567`, RTSP `554`. Channel snapshots use `/webcapture.jpg`.
+- Use credentials entered by user. Never commit or print secrets.
+- Avoid repeated wrong-password attempts. NVR can lock out IP.
+- UI changes: verify panel in Home Assistant after updating integration and restarting HA. Hard-refresh (`Ctrl+F5`) to bypass cached panel JS.
+- Speed test: check `1x`, `2x`, `4x`, `8x`, `16x`. Confirm only supported values accepted by `xmeye_full_nvr/play`.
+- Hybrid test: `4x -> 8x -> 16x -> 4x` must not restart HLS or show loading spinner. `2x -> 4x` and `4x -> 2x` still restart once. `1x <-> 2x` must not restart.

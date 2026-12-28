@@ -261,9 +261,12 @@ deleted 2 minutes after the last request, and at shutdown and startup.
 
 Video timing comes from the NVR's per-I-frame time stamps (the frame rate in the header
 is not always right). For 1–2× the browser speeds up playback. From 4× the server sends
-only key frames on a compressed time line. Downloads from the NVR run at about
-1 MB/s, so the real top speed is about 8 Mbit/s ÷ the camera's bitrate: a 0.5 Mbit/s camera
-can reach 16×, a 5 Mbit/s camera about 1.5×.
+only key frames on a compressed time line. The fast stream is always a 4× session; 8×
+and 16× use the browser's playback rate on top, so switching among 4×, 8× and 16× does
+not restart the stream. Crossing between 1–2× and 4×+ starts a new HLS session.
+Downloads from the NVR run at about 1 MB/s, so the real top speed is about
+8 Mbit/s ÷ the camera's bitrate: a 0.5 Mbit/s camera can reach 16×, a 5 Mbit/s camera
+about 1.5×.
 
 Thumbnails are the first I-frame two seconds into an event (one short download each).
 They are kept in memory, and the newest events' are made before anyone opens the panel.
