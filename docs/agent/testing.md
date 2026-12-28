@@ -2,7 +2,7 @@
 
 ## Overview
 
-No full automated test suite here. Check syntax, shared-module boundary, and behavior with mock NVR or real NVR.
+No full automated test suite here. Check syntax, shared-module boundary, behavior with mock NVR or real NVR.
 
 ## Checks Before Commit
 
